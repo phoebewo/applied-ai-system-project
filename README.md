@@ -22,6 +22,63 @@ Staying consistent with pet care is a genuine organisational challenge, particul
 
 ## Architecture Overview
 
+> Full reflection on AI collaboration, biases, and testing: [model_card.md](model_card.md)
+
+```mermaid
+flowchart TD
+
+    User(["👤 Owner (Human)"])
+
+    subgraph INPUT ["INPUT"]
+        PetData["Pet name & species"]
+        TaskData["Task details"]
+        HealthQ["Health question"]
+    end
+
+    subgraph ADVISOR ["AI ADVISOR  —  ai_advisor.py"]
+        Retriever["📥 RAG Retriever\nbuild_pet_context()\nlive pet & task data"]
+        Agent["🤖 Care Plan Agent\ngenerate_care_plan()\nagentic task generation"]
+        HealthAdvisor["💬 Health Advisor\nhealth_advisor_reply()\nRAG-grounded chat"]
+    end
+
+    Claude[("☁️ Claude Haiku\nAnthropic API")]
+
+    subgraph CORE ["CORE SYSTEM  —  pawpal_system.py"]
+        Store["Owner / Pet / Task Store"]
+        Scheduler["Scheduler\nfilter → sort by priority → fit to time budget"]
+    end
+
+    subgraph OUTPUT ["OUTPUT"]
+        Schedule["📋 Daily Schedule\n+ conflict warnings"]
+        AITasks["✅ AI-suggested Tasks\n(added to pet)"]
+        Advice["🩺 Health Advice\n+ vet disclaimer guardrail"]
+    end
+
+    subgraph RELIABILITY ["RELIABILITY"]
+        Logger["📝 pawpal.log\nAPI calls, errors, events"]
+        Tests["🧪 pytest\nUnit Tests\ntests/test_pawpal.py"]
+    end
+
+    User -->|enters| PetData & TaskData & HealthQ
+    PetData & TaskData -->|stored| Store
+    Store --> Scheduler --> Schedule
+    PetData -->|species| Agent
+    Store -->|retrieved context| Retriever
+    HealthQ --> Retriever
+    Retriever -->|enriched prompt| HealthAdvisor --> Claude
+    Agent --> Claude
+    Claude -->|JSON task list| AITasks -->|injected into| Store
+    Claude -->|advice text| Advice
+    Schedule --> User
+    AITasks --> User
+    Advice --> User
+    User -. "reviews &\naccepts AI tasks" .-> AITasks
+    User -. "consults vet\nfor serious issues" .-> Advice
+    ADVISOR -->|logs all calls & errors| Logger
+    CORE -->|logs schedule events| Logger
+    Tests -. "validates core\nbusiness logic" .-> CORE
+```
+
 The system is organised into three layers:
 
 **Core** (`pawpal_system.py`) — the data model and scheduling engine. This layer is fully deterministic and handles all filtering, sorting, priority ranking, conflict detection, and recurrence logic. The AI components do not interact with this layer directly.
